@@ -1,0 +1,607 @@
+import React, { useState } from 'react';
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '/components/ui/card';
+import { Button } from "/components/ui/button";
+import { Input } from "/components/ui/input";
+import { Alert, AlertDescription, AlertTitle } from "/components/ui/alert";
+import { AlertCircle, CheckCircle, Loader2, Shield, User, MessageSquare, Users, RotateCcw, Heart, Trash2, UserX } from 'lucide-react';
+import { motion, AnimatePresence } from 'framer-motion';
+
+const DiscordAccountManager = () => {
+  const [token, setToken] = useState('');
+  const [loading, setLoading] = useState(false);
+  const [userInfo, setUserInfo] = useState<any>(null);
+  const [error, setError] = useState('');
+  const [success, setSuccess] = useState('');
+
+  const validateToken = async () => {
+    if (!token) {
+      setError('Por favor, insira seu token do Discord');
+      return false;
+    }
+
+    try {
+      const response = await fetch('https://discord.com/api/v9/users/@me', {
+        headers: {
+          'Authorization': token,
+          'Content-Type': 'application/json',
+        },
+      });
+
+      if (!response.ok) {
+        throw new Error('Token inválido ou expirado');
+      }
+
+      const userData = await response.json();
+      setUserInfo(userData);
+      setError('');
+      setSuccess('Token válido! Conta conectada com sucesso.');
+      return true;
+    } catch (err) {
+      setError('Erro ao validar token. Verifique se o token está correto.');
+      return false;
+    }
+  };
+
+  const handleAction = async (action: string) => {
+    setLoading(true);
+    setError('');
+    setSuccess('');
+
+    try {
+      const isValid = await validateToken();
+      if (!isValid) {
+        setLoading(false);
+        return;
+      }
+
+      switch (action) {
+        case 'leave_servers':
+          await leaveAllServers();
+          break;
+        case 'close_dms':
+          await closeAllDMs();
+          break;
+        case 'leave_groups':
+          await leaveAllGroups();
+          break;
+        case 'remove_friends':
+          await removeAllFriends();
+          break;
+        case 'account_info':
+          await getAccountInfo();
+          break;
+        case 'revert_account':
+          await revertAccount();
+          break;
+      }
+    } catch (err) {
+      setError(`Erro ao executar ação: ${err.message}`);
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const leaveAllServers = async () => {
+    const response = await fetch('https://discord.com/api/v9/users/@me/guilds', {
+      headers: {
+        'Authorization': token,
+        'Content-Type': 'application/json',
+      },
+    });
+
+    if (!response.ok) throw new Error('Erro ao buscar servidores');
+
+    const guilds = await response.json();
+    
+    for (const guild of guilds) {
+      await fetch(`https://discord.com/api/v9/users/@me/guilds/${guild.id}`, {
+        method: 'DELETE',
+        headers: {
+          'Authorization': token,
+          'Content-Type': 'application/json',
+        },
+      });
+    }
+
+    setSuccess(`Saiu de ${guilds.length} servidores com sucesso!`);
+  };
+
+  const closeAllDMs = async () => {
+    const response = await fetch('https://discord.com/api/v9/users/@me/channels', {
+      headers: {
+        'Authorization': token,
+        'Content-Type': 'application/json',
+      },
+    });
+
+    if (!response.ok) throw new Error('Erro ao buscar DMs');
+
+    const channels = await response.json();
+    const dmChannels = channels.filter((channel: any) => channel.type === 1);
+    
+    for (const channel of dmChannels) {
+      await fetch(`https://discord.com/api/v9/channels/${channel.id}`, {
+        method: 'DELETE',
+        headers: {
+          'Authorization': token,
+          'Content-Type': 'application/json',
+        },
+      });
+    }
+
+    setSuccess(`Fechou ${dmChannels.length} conversas privadas com sucesso!`);
+  };
+
+  const leaveAllGroups = async () => {
+    const response = await fetch('https://discord.com/api/v9/users/@me/channels', {
+      headers: {
+        'Authorization': token,
+        'Content-Type': 'application/json',
+      },
+    });
+
+    if (!response.ok) throw new Error('Erro ao buscar grupos');
+
+    const channels = await response.json();
+    const groupChannels = channels.filter((channel: any) => channel.type === 3);
+    
+    for (const channel of groupChannels) {
+      await fetch(`https://discord.com/api/v9/channels/${channel.id}/recipients/@me`, {
+        method: 'DELETE',
+        headers: {
+          'Authorization': token,
+          'Content-Type': 'application/json',
+        },
+      });
+    }
+
+    setSuccess(`Saiu de ${groupChannels.length} grupos com sucesso!`);
+  };
+
+  const removeAllFriends = async () => {
+    const response = await fetch('https://discord.com/api/v9/users/@me/relationships', {
+      headers: {
+        'Authorization': token,
+        'Content-Type': 'application/json',
+      },
+    });
+
+    if (!response.ok) throw new Error('Erro ao buscar amigos');
+
+    const relationships = await response.json();
+    const friends = relationships.filter((rel: any) => rel.type === 1);
+    
+    for (const friend of friends) {
+      await fetch(`https://discord.com/api/v9/users/@me/relationships/${friend.id}`, {
+        method: 'DELETE',
+        headers: {
+          'Authorization': token,
+          'Content-Type': 'application/json',
+        },
+      });
+    }
+
+    setSuccess(`Removeu ${friends.length} amizades com sucesso!`);
+  };
+
+  const getAccountInfo = async () => {
+    const response = await fetch('https://discord.com/api/v9/users/@me', {
+      headers: {
+        'Authorization': token,
+        'Content-Type': 'application/json',
+      },
+    });
+
+    if (!response.ok) throw new Error('Erro ao buscar informações da conta');
+
+    const userData = await response.json();
+    setUserInfo(userData);
+    setSuccess('Informações da conta carregadas com sucesso!');
+  };
+
+  const revertAccount = async () => {
+    // Remover avatar
+    await fetch('https://discord.com/api/v9/users/@me', {
+      method: 'PATCH',
+      headers: {
+        'Authorization': token,
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({
+        avatar: null
+      })
+    });
+
+    // Limpar bio
+    await fetch('https://discord.com/api/v9/users/@me/profile', {
+      method: 'PATCH',
+      headers: {
+        'Authorization': token,
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({
+        bio: ''
+      })
+    });
+
+    // Remover banner
+    await fetch('https://discord.com/api/v9/users/@me', {
+      method: 'PATCH',
+      headers: {
+        'Authorization': token,
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({
+        banner: null
+      })
+    });
+
+    setSuccess('Conta revertida para configurações padrão com sucesso!');
+  };
+
+  return (
+    <div className="min-h-screen bg-black text-white p-4">
+      <div className="max-w-4xl mx-auto">
+        <motion.div
+          initial={{ opacity: 0, y: -20 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={{ duration: 0.6 }}
+        >
+          <Card className="mb-6 bg-gray-900 border-gray-800">
+            <CardHeader>
+              <CardTitle className="flex items-center gap-2 text-white">
+                <motion.div
+                  animate={{ rotate: 360 }}
+                  transition={{ duration: 2, repeat: Infinity, ease: "linear" }}
+                >
+                  <Shield className="w-6 h-6" />
+                </motion.div>
+                Gerenciador de Conta Discord
+              </CardTitle>
+              <CardDescription className="text-gray-400">
+                Gerencie sua conta do Discord com segurança
+              </CardDescription>
+            </CardHeader>
+            <CardContent className="space-y-4">
+              <motion.div 
+                className="space-y-2"
+                initial={{ opacity: 0 }}
+                animate={{ opacity: 1 }}
+                transition={{ delay: 0.2 }}
+              >
+                <label className="text-sm font-medium text-white">Token do Discord</label>
+                <Input
+                  type="password"
+                  placeholder="Insira seu token aqui..."
+                  value={token}
+                  onChange={(e) => setToken(e.target.value)}
+                  className="w-full bg-gray-800 border-gray-700 text-white placeholder-gray-500"
+                />
+                <p className="text-xs text-gray-500">
+                  Seu token é sensível. Não compartilhe com ninguém.
+                </p>
+              </motion.div>
+
+              <AnimatePresence>
+                {error && (
+                  <motion.div
+                    initial={{ opacity: 0, scale: 0.9 }}
+                    animate={{ opacity: 1, scale: 1 }}
+                    exit={{ opacity: 0, scale: 0.9 }}
+                  >
+                    <Alert variant="destructive" className="bg-red-900 border-red-800">
+                      <AlertCircle className="h-4 w-4" />
+                      <AlertTitle className="text-white">Erro</AlertTitle>
+                      <AlertDescription className="text-gray-300">{error}</AlertDescription>
+                    </Alert>
+                  </motion.div>
+                )}
+              </AnimatePresence>
+
+              <AnimatePresence>
+                {success && (
+                  <motion.div
+                    initial={{ opacity: 0, scale: 0.9 }}
+                    animate={{ opacity: 1, scale: 1 }}
+                    exit={{ opacity: 0, scale: 0.9 }}
+                  >
+                    <Alert variant="default" className="bg-gray-800 border-gray-700">
+                      <CheckCircle className="h-4 w-4 text-green-400" />
+                      <AlertTitle className="text-green-400">Sucesso</AlertTitle>
+                      <AlertDescription className="text-gray-300">{success}</AlertDescription>
+                    </Alert>
+                  </motion.div>
+                )}
+              </AnimatePresence>
+
+              {userInfo && (
+                <motion.div
+                  initial={{ opacity: 0 }}
+                  animate={{ opacity: 1 }}
+                  transition={{ delay: 0.4 }}
+                >
+                  <Card className="bg-gray-800 border-gray-700">
+                    <CardHeader>
+                      <CardTitle className="text-white text-lg">📋 Informações do Perfil</CardTitle>
+                    </CardHeader>
+                    <CardContent className="space-y-2 text-sm">
+                      <div className="flex justify-between">
+                        <span className="text-gray-400">👤 Nome de Usuário:</span>
+                        <span className="text-white">{userInfo.username}#{userInfo.discriminator}</span>
+                      </div>
+                      <div className="flex justify-between">
+                        <span className="text-gray-400">🆔 ID do Usuário:</span>
+                        <span className="text-white font-mono">{userInfo.id}</span>
+                      </div>
+                      <div className="flex justify-between">
+                        <span className="text-gray-400">📧 Email:</span>
+                        <span className="text-white">{userInfo.email}</span>
+                      </div>
+                      <div className="flex justify-between">
+                        <span className="text-gray-400">✅ Verificado:</span>
+                        <span className="text-white">{userInfo.verified ? 'Sim' : 'Não'}</span>
+                      </div>
+                      {userInfo.bio && (
+                        <div className="flex justify-between">
+                          <span className="text-gray-400">📝 Bio:</span>
+                          <span className="text-white">{userInfo.bio}</span>
+                        </div>
+                      )}
+                    </CardContent>
+                  </Card>
+                </motion.div>
+              )}
+            </CardContent>
+          </Card>
+        </motion.div>
+
+        <motion.div 
+          className="grid grid-cols-1 md:grid-cols-2 gap-4"
+          initial={{ opacity: 0 }}
+          animate={{ opacity: 1 }}
+          transition={{ delay: 0.3 }}
+        >
+          <motion.div
+            whileHover={{ scale: 1.02 }}
+            whileTap={{ scale: 0.98 }}
+          >
+            <Card className="bg-gray-900 border-gray-800 hover:border-gray-600 transition-all duration-300">
+              <CardHeader>
+                <CardTitle className="flex items-center gap-2 text-white">
+                  <motion.div
+                    whileHover={{ scale: 1.1 }}
+                    transition={{ type: "spring", stiffness: 500 }}
+                  >
+                    <Users className="w-5 h-5" />
+                  </motion.div>
+                  Sair de Servidores
+                </CardTitle>
+                <CardDescription className="text-gray-400">
+                  Sai de todos os servidores que você está participando atualmente
+                </CardDescription>
+              </CardHeader>
+              <CardContent>
+                <Button
+                  variant="destructive"
+                  onClick={() => handleAction('leave_servers')}
+                  disabled={loading}
+                  className="w-full bg-red-600 hover:bg-red-700 text-white"
+                >
+                  {loading ? <Loader2 className="w-4 h-4 animate-spin" /> : 'Sair de Todos os Servidores'}
+                </Button>
+              </CardContent>
+            </Card>
+          </motion.div>
+
+          <motion.div
+            whileHover={{ scale: 1.02 }}
+            whileTap={{ scale: 0.98 }}
+          >
+            <Card className="bg-gray-900 border-gray-800 hover:border-gray-600 transition-all duration-300">
+              <CardHeader>
+                <CardTitle className="flex items-center gap-2 text-white">
+                  <motion.div
+                    whileHover={{ scale: 1.1 }}
+                    transition={{ type: "spring", stiffness: 500 }}
+                  >
+                    <MessageSquare className="w-5 h-5" />
+                  </motion.div>
+                  Fechar DMs
+                </CardTitle>
+                <CardDescription className="text-gray-400">
+                  Fecha todas as mensagens diretas e conversas privadas
+                </CardDescription>
+              </CardHeader>
+              <CardContent>
+                <Button
+                  variant="destructive"
+                  onClick={() => handleAction('close_dms')}
+                  disabled={loading}
+                  className="w-full bg-red-600 hover:bg-red-700 text-white"
+                >
+                  {loading ? <Loader2 className="w-4 h-4 animate-spin" /> : 'Fechar Todas as DMs'}
+                </Button>
+              </CardContent>
+            </Card>
+          </motion.div>
+
+          <motion.div
+            whileHover={{ scale: 1.02 }}
+            whileTap={{ scale: 0.98 }}
+          >
+            <Card className="bg-gray-900 border-gray-800 hover:border-gray-600 transition-all duration-300">
+              <CardHeader>
+                <CardTitle className="flex items-center gap-2 text-white">
+                  <motion.div
+                    whileHover={{ scale: 1.1 }}
+                    transition={{ type: "spring", stiffness: 500 }}
+                  >
+                    <Users className="w-5 h-5" />
+                  </motion.div>
+                  Sair de Grupos
+                </CardTitle>
+                <CardDescription className="text-gray-400">
+                  Sai de todos os grupos de mensagens e conversas em grupo
+                </CardDescription>
+              </CardHeader>
+              <CardContent>
+                <Button
+                  variant="destructive"
+                  onClick={() => handleAction('leave_groups')}
+                  disabled={loading}
+                  className="w-full bg-red-600 hover:bg-red-700 text-white"
+                >
+                  {loading ? <Loader2 className="w-4 h-4 animate-spin" /> : 'Sair de Todos os Grupos'}
+                </Button>
+              </CardContent>
+            </Card>
+          </motion.div>
+
+          <motion.div
+            whileHover={{ scale: 1.02 }}
+            whileTap={{ scale: 0.98 }}
+          >
+            <Card className="bg-gray-900 border-gray-800 hover:border-gray-600 transition-all duration-300">
+              <CardHeader>
+                <CardTitle className="flex items-center gap-2 text-white">
+                  <motion.div
+                    whileHover={{ scale: 1.1 }}
+                    transition={{ type: "spring", stiffness: 500 }}
+                  >
+                    <UserX className="w-5 h-5" />
+                  </motion.div>
+                  Remover Amizades
+                </CardTitle>
+                <CardDescription className="text-gray-400">
+                  Remove todas as amizades e contatos da sua lista de amigos
+                </CardDescription>
+              </CardHeader>
+              <CardContent>
+                <Button
+                  variant="destructive"
+                  onClick={() => handleAction('remove_friends')}
+                  disabled={loading}
+                  className="w-full bg-red-600 hover:bg-red-700 text-white"
+                >
+                  {loading ? <Loader2 className="w-4 h-4 animate-spin" /> : 'Remover Todas as Amizades'}
+                </Button>
+              </CardContent>
+            </Card>
+          </motion.div>
+
+          <motion.div
+            whileHover={{ scale: 1.02 }}
+            whileTap={{ scale: 0.98 }}
+          >
+            <Card className="bg-gray-900 border-gray-800 hover:border-gray-600 transition-all duration-300">
+              <CardHeader>
+                <CardTitle className="flex items-center gap-2 text-white">
+                  <motion.div
+                    whileHover={{ scale: 1.1 }}
+                    transition={{ type: "spring", stiffness: 500 }}
+                  >
+                    <User className="w-5 h-5" />
+                  </motion.div>
+                  Informações da Conta
+                </CardTitle>
+                <CardDescription className="text-gray-400">
+                  Visualiza informações detalhadas do seu perfil e conta
+                </CardDescription>
+              </CardHeader>
+              <CardContent>
+                <Button
+                  variant="secondary"
+                  onClick={() => handleAction('account_info')}
+                  disabled={loading}
+                  className="w-full bg-gray-700 hover:bg-gray-600 text-white"
+                >
+                  {loading ? <Loader2 className="w-4 h-4 animate-spin" /> : 'Ver Informações da Conta'}
+                </Button>
+              </CardContent>
+            </Card>
+          </motion.div>
+
+          <motion.div
+            className="md:col-span-2"
+            whileHover={{ scale: 1.01 }}
+            whileTap={{ scale: 0.99 }}
+          >
+            <Card className="bg-gray-900 border-gray-800 hover:border-gray-600 transition-all duration-300">
+              <CardHeader>
+                <CardTitle className="flex items-center gap-2 text-white">
+                  <motion.div
+                    animate={{ rotate: 180 }}
+                    transition={{ duration: 1, repeat: Infinity, ease: "easeInOut" }}
+                  >
+                    <RotateCcw className="w-5 h-5" />
+                  </motion.div>
+                  Reverter Conta
+                </CardTitle>
+                <CardDescription className="text-gray-400">
+                  Restaura configurações padrão: remove foto de perfil, biografia e banner
+                </CardDescription>
+              </CardHeader>
+              <CardContent>
+                <Button
+                  variant="destructive"
+                  onClick={() => {
+                    if (confirm('Tem certeza que deseja reverter sua conta? Isso removerá foto, bio e banner.')) {
+                      handleAction('revert_account');
+                    }
+                  }}
+                  disabled={loading}
+                  className="w-full bg-red-600 hover:bg-red-700 text-white"
+                >
+                  {loading ? <Loader2 className="w-4 h-4 animate-spin" /> : 'Reverter Para Padrão'}
+                </Button>
+                <p className="text-xs text-gray-500 mt-2">
+                  Remove: foto de perfil, biografia e banner
+                </p>
+              </CardContent>
+            </Card>
+          </motion.div>
+        </motion.div>
+
+        <motion.div
+          initial={{ opacity: 0 }}
+          animate={{ opacity: 1 }}
+          transition={{ delay: 0.8 }}
+          className="mt-8"
+        >
+          <Card className="bg-gray-900 border-gray-800">
+            <CardHeader>
+              <CardTitle className="text-sm text-white">as i¸ Aviso Importante</CardTitle>
+            </CardHeader>
+            <CardContent>
+              <p className="text-xs text-gray-400">
+                Este site realiza ações diretamente na sua conta do Discord. Use com cuidado. 
+                Algumas ações (como sair de servidores e remover amizades) não podem ser desfeitas facilmente. 
+                Não compartilhe seu token com ninguém.
+              </p>
+            </CardContent>
+          </Card>
+        </motion.div>
+
+        <motion.footer
+          className="mt-12 text-center"
+          initial={{ opacity: 0, y: 20 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={{ delay: 1, duration: 0.8 }}
+        >
+          <motion.div
+            className="flex items-center justify-center gap-2 text-gray-500 text-sm"
+            whileHover={{ scale: 1.05 }}
+          >
+            <motion.div
+              animate={{ scale: [1, 1.2, 1] }}
+              transition={{ duration: 2, repeat: Infinity }}
+            >
+              <Heart className="w-4 h-4 text-red-400" />
+            </motion.div>
+            <span>By - Drlanq</span>
+          </motion.div>
+        </motion.footer>
+      </div>
+    </div>
+  );
+};
